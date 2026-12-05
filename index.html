@@ -82,6 +82,22 @@ li.day{flex-direction:column;align-items:stretch;gap:6px}
 .out{width:100%;flex:none;margin-top:8px}
 .toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:20;max-width:90%;text-align:center}
 button:disabled{opacity:.6}
+.tabs button{font-size:14px}
+.nav{display:flex;align-items:center;justify-content:space-between;margin:10px 0 12px}
+.nav button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:6px 16px;font:inherit;font-size:20px}
+.nav b{font-size:16px}
+.back{border:0;background:none;color:var(--acc);font:inherit;font-weight:600;padding:0;margin:0 0 10px}
+.cinfo{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:6px}
+.cinfo b{display:block;font-size:18px}
+.cinfo span{display:block;color:var(--mute);font-size:14px;margin-top:2px}
+.cinfo p{margin:8px 0 0;color:var(--mute);font-size:14px;white-space:pre-wrap}
+li[data-c]{cursor:pointer}
+li .chev{color:var(--mute);font-size:22px;display:inline}
+.thumb.zoom{cursor:zoom-in}
+.lightbox{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center}
+.lightbox.hide{display:none}
+.lightbox img{max-width:96%;max-height:92%;border-radius:8px}
+.showpw{display:flex;align-items:center;gap:8px;margin:2px 0 10px;font-size:14px;color:var(--mut,inherit)}.showpw input{width:auto;margin:0}
 </style>
 </head>
 <body>
@@ -99,6 +115,7 @@ button:disabled{opacity:.6}
   <form id="lf" novalidate>
     <input id="le" type="email" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" placeholder="E-mail">
     <input id="lp" type="password" autocomplete="current-password" placeholder="Heslo">
+    <label class="showpw"><input type="checkbox" id="lshow"> Zobrazit heslo</label>
     <p class="err" id="lerr"></p>
     <button class="add" id="lbtn" type="submit">Přihlásit se</button>
   </form>
@@ -110,6 +127,7 @@ button:disabled{opacity:.6}
   <button id="tw">Cvičení</button>
   <button id="th">Přehled</button>
   <button id="ta">O mně</button>
+  <button id="tc" class="hide">Klienti</button>
 </div>
 
 <section id="food">
@@ -144,6 +162,11 @@ button:disabled{opacity:.6}
 
 <section id="hist" class="hide">
   <div id="hlist"></div>
+</section>
+
+<section id="clients" class="hide">
+  <div id="clist"></div>
+  <div id="cdetail" class="hide"></div>
 </section>
 
 <section id="about" class="hide">
@@ -181,6 +204,7 @@ button:disabled{opacity:.6}
 </div>
 </div>
 
+<div id="lb" class="lightbox hide"><img id="lbimg" alt=""></div>
 <div id="toast" class="toast hide"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -196,6 +220,7 @@ var food = [], work = [];
 var prof = {name:'', about:'', kcal_goal:2000};
 var urlCache = {};
 var meal = 0, pending = null, pendingUrl = '';
+var isTrainer = false, clients = [], cd = null;
 
 function pad(n){ return String(n).padStart(2,'0'); }
 function ymd(d){ return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); }
@@ -242,6 +267,7 @@ $('lf').onsubmit = async function(e){
   }
   b.disabled = false; b.textContent = 'Přihlásit se';
 };
+$('lshow').onchange = function(){ $('lp').type = this.checked ? 'text' : 'password'; };
 $('logout').onclick = async function(){ try{ await sb.auth.signOut(); }catch(e){} };
 
 /* ---------- Načtení dat ---------- */
@@ -250,9 +276,9 @@ async function loadAll(){
     var since = new Date(); since.setDate(since.getDate() - 120);
     var sd = ymd(since);
     var r = await Promise.all([
-      sb.from('food_entries').select('*').gte('day', sd).order('created_at', {ascending:true}),
-      sb.from('workout_entries').select('*').gte('day', sd).order('created_at', {ascending:true}),
-      sb.from('profiles').select('*').maybeSingle()
+      sb.from('food_entries').select('*').eq('user_id', me.id).gte('day', sd).order('created_at', {ascending:true}),
+      sb.from('workout_entries').select('*').eq('user_id', me.id).gte('day', sd).order('created_at', {ascending:true}),
+      sb.from('profiles').select('*').eq('user_id', me.id).maybeSingle()
     ]);
     for(var i = 0; i < r.length; i++){ if(r[i].error) throw r[i].error; }
     food = r[0].data || []; work = r[1].data || [];
@@ -269,6 +295,8 @@ async function start(user){
   if(!ok){ bootError('Data se nepodařilo načíst. Zkontroluj připojení.'); return; }
   $('who').textContent = 'Přihlášen(a): ' + (me.email || '');
   $('an').value = prof.name; $('at').value = prof.about; $('goal').value = prof.kcal_goal;
+  isTrainer = await checkTrainer();
+  $('tc').classList.toggle('hide', !isTrainer);
   show('app'); tab('f'); render(); checkMigration();
 }
 
@@ -313,38 +341,43 @@ function renderHist(){
     return '<li class="day"><div class="top"><b>' + label + '</b><span>' + d.kcal + ' kcal</span></div><div class="bar"><i style="width:' + pct + '%"></i></div><span>' + d.meals + ' jídel, ' + d.sets + ' sérií cvičení</span></li>';
   }).join('') + '</ul>' : '<div class="empty">Zatím tu nic není. Zapiš první jídlo nebo cvik.</div>';
 }
-async function loadThumbs(){
-  var need = [], now = Date.now(), t = td();
-  food.forEach(function(f){
-    if(f.day === t && f.photo_path){
-      var c = urlCache[f.photo_path];
-      if((!c || c.exp < now) && need.indexOf(f.photo_path) < 0) need.push(f.photo_path);
-    }
+async function ensureUrls(paths){
+  var now = Date.now(), need = [];
+  paths.forEach(function(p){
+    var c = urlCache[p];
+    if(p && (!c || c.exp < now) && need.indexOf(p) < 0) need.push(p);
   });
-  if(!need.length) return;
+  if(!need.length) return false;
   try{
     var r = await sb.storage.from('photos').createSignedUrls(need, 3600);
-    if(r.error || !r.data) return;
+    if(r.error || !r.data) return false;
     r.data.forEach(function(o){ if(o.signedUrl) urlCache[o.path] = {url: o.signedUrl, exp: now + 3000 * 1000}; });
-    renderFood();
-  }catch(e){ console.error(e); }
+    return true;
+  }catch(e){ console.error(e); return false; }
+}
+async function loadThumbs(){
+  var t = td();
+  var paths = food.filter(function(f){ return f.day === t && f.photo_path; }).map(function(f){ return f.photo_path; });
+  if(await ensureUrls(paths)) renderFood();
 }
 function render(){ renderFood(); renderWork(); loadThumbs(); }
 
 /* ---------- Záložky ---------- */
 function tab(name){
-  var map = {f:'food', w:'work', h:'hist', a:'about'};
+  var map = {f:'food', w:'work', h:'hist', a:'about', c:'clients'};
   Object.keys(map).forEach(function(k){
     $(map[k]).classList.toggle('hide', k !== name);
     $('t' + k).classList.toggle('on', k === name);
   });
   if(name === 'h') renderHist();
   if(name === 'f' || name === 'w') render();
+  if(name === 'c'){ cd = null; $('cdetail').classList.add('hide'); $('clist').classList.remove('hide'); loadClients(); }
 }
 $('tf').onclick = function(){ tab('f'); };
 $('tw').onclick = function(){ tab('w'); };
 $('th').onclick = function(){ tab('h'); };
 $('ta').onclick = function(){ tab('a'); };
+$('tc').onclick = function(){ tab('c'); };
 
 /* ---------- Jídlo: formulář ---------- */
 function shrink(file){
@@ -437,6 +470,13 @@ $('wadd').onclick = async function(){
 /* ---------- Mazání ---------- */
 document.addEventListener('click', async function(e){
   var t = e.target; if(!t.getAttribute) return;
+  var zoom = t.getAttribute('data-z');
+  if(zoom){ $('lbimg').src = zoom; $('lb').classList.remove('hide'); return; }
+  if(t.id === 'cback'){ cd = null; $('cdetail').classList.add('hide'); $('clist').classList.remove('hide'); return; }
+  if(t.id === 'cprev'){ shiftDay(-1); return; }
+  if(t.id === 'cnext'){ shiftDay(1); return; }
+  var cli = t.closest ? t.closest('[data-c]') : null;
+  if(cli){ openClient(cli.getAttribute('data-c')); return; }
   var fid = t.getAttribute('data-f'), wid = t.getAttribute('data-w');
   try{
     if(fid){
@@ -469,6 +509,120 @@ function saveProfile(){
 $('an').oninput = function(){ prof.name = this.value; saveProfile(); };
 $('at').oninput = function(){ prof.about = this.value; saveProfile(); };
 $('goal').onchange = function(){ prof.kcal_goal = parseInt(this.value, 10) || 2000; saveProfile(); renderFood(); };
+
+/* ---------- Trenér: přehled klientů ---------- */
+async function checkTrainer(){
+  try{
+    var r = await sb.from('trainers').select('user_id').eq('user_id', me.id).maybeSingle();
+    return !!(r.data);
+  }catch(e){ return false; }
+}
+function dayLabel(d){
+  var p = d.split('-');
+  return d === td() ? 'Dnes' : (+p[2]) + '. ' + (+p[1]) + '. ' + p[0];
+}
+async function loadClients(){
+  $('clist').innerHTML = '<div class="loading">Načítám…</div>';
+  try{
+    var since = ymd(new Date(Date.now() - 6 * 86400000));
+    var r = await Promise.all([
+      sb.from('profiles').select('*'),
+      sb.from('food_entries').select('user_id,day,kcal').gte('day', since),
+      sb.from('workout_entries').select('user_id,day,sets').gte('day', since)
+    ]);
+    for(var i = 0; i < r.length; i++){ if(r[i].error) throw r[i].error; }
+    clients = (r[0].data || []).filter(function(p){ return p.user_id !== me.id; });
+    clients.sort(function(a, b){ return String(a.name || a.email || '').localeCompare(String(b.name || b.email || ''), 'cs'); });
+    var agg = {}, t = td();
+    function slot(u, d){ agg[u] = agg[u] || {}; return agg[u][d] = agg[u][d] || {kcal: 0, sets: 0}; }
+    (r[1].data || []).forEach(function(f){ slot(f.user_id, f.day).kcal += f.kcal || 0; });
+    (r[2].data || []).forEach(function(w){ slot(w.user_id, w.day).sets += w.sets || 0; });
+    if(!clients.length){
+      $('clist').innerHTML = '<div class="empty">Zatím nemáš žádné klienty. Založ je v Supabase v části Authentication → Users.</div>';
+      return;
+    }
+    $('clist').innerHTML = '<ul>' + clients.map(function(c){
+      var a = agg[c.user_id] || {}, line;
+      if(a[t]) line = 'Dnes: ' + a[t].kcal + ' kcal, ' + a[t].sets + ' sérií';
+      else {
+        var ds = Object.keys(a).sort();
+        line = ds.length ? 'Naposledy: ' + dayLabel(ds[ds.length - 1]) : 'Zatím nic nezapsáno';
+      }
+      return '<li data-c="' + esc(c.user_id) + '"><div><b>' + esc(c.name || c.email || 'Klient') + '</b>' + (c.name && c.email ? '<span>' + esc(c.email) + '</span>' : '') + '<span>' + esc(line) + '</span></div><span class="chev">›</span></li>';
+    }).join('') + '</ul>';
+  }catch(e){
+    console.error(e);
+    $('clist').innerHTML = '<div class="empty">Klienty se nepodařilo načíst.</div>';
+  }
+}
+async function openClient(id){
+  var c = clients.filter(function(x){ return x.user_id === id; })[0];
+  if(!c) return;
+  cd = {c: c, food: [], work: [], day: td(), loading: true, error: false};
+  $('clist').classList.add('hide'); $('cdetail').classList.remove('hide');
+  renderClient();
+  try{
+    var since = ymd(new Date(Date.now() - 30 * 86400000));
+    var r = await Promise.all([
+      sb.from('food_entries').select('*').eq('user_id', id).gte('day', since).order('created_at', {ascending: true}),
+      sb.from('workout_entries').select('*').eq('user_id', id).gte('day', since).order('created_at', {ascending: true})
+    ]);
+    if(!cd || cd.c.user_id !== id) return;
+    if(r[0].error) throw r[0].error;
+    if(r[1].error) throw r[1].error;
+    cd.food = r[0].data || []; cd.work = r[1].data || [];
+    var days = cd.food.map(function(f){ return f.day; }).concat(cd.work.map(function(w){ return w.day; })).sort();
+    if(days.length) cd.day = days[days.length - 1];
+  }catch(e){
+    console.error(e);
+    if(cd) cd.error = true;
+  }
+  if(!cd || cd.c.user_id !== id) return;
+  cd.loading = false; renderClient();
+}
+function shiftDay(n){
+  if(!cd) return;
+  var p = cd.day.split('-');
+  var d = new Date(+p[0], +p[1] - 1, +p[2] + n);
+  var nd = ymd(d), min = ymd(new Date(Date.now() - 30 * 86400000));
+  if(nd > td() || nd < min) return;
+  cd.day = nd; renderClient();
+}
+function renderClient(){
+  if(!cd) return;
+  var c = cd.c, t = td();
+  var h = '<button class="back" id="cback">‹ Zpět na klienty</button>';
+  h += '<div class="cinfo"><b>' + esc(c.name || c.email || 'Klient') + '</b>' + (c.name && c.email ? '<span>' + esc(c.email) + '</span>' : '') + '<span>Denní cíl: ' + (c.kcal_goal || 2000) + ' kcal</span>' + (c.about ? '<p>' + esc(c.about) + '</p>' : '') + '</div>';
+  if(cd.loading){ $('cdetail').innerHTML = h + '<div class="loading">Načítám…</div>'; return; }
+  if(cd.error){ $('cdetail').innerHTML = h + '<div class="empty">Data se nepodařilo načíst.</div>'; return; }
+  var day = cd.day, min = ymd(new Date(Date.now() - 30 * 86400000));
+  h += '<div class="nav"><button id="cprev"' + (day <= min ? ' disabled' : '') + '>‹</button><b>' + dayLabel(day) + '</b><button id="cnext"' + (day >= t ? ' disabled' : '') + '>›</button></div>';
+  var items = cd.food.filter(function(f){ return f.day === day; });
+  var wk = cd.work.filter(function(w){ return w.day === day; });
+  var total = items.reduce(function(a, f){ return a + (f.kcal || 0); }, 0);
+  h += '<div class="sum"><span>' + total + '</span> <small>kcal</small></div>';
+  h += '<div class="bar"><i style="width:' + Math.min(100, total / (c.kcal_goal || 2000) * 100) + '%"></i></div>';
+  if(!items.length && !wk.length) h += '<div class="empty">V tento den nic nezapsáno.</div>';
+  for(var m = 0; m <= 5; m++){
+    var g = items.filter(function(f){ return (typeof f.meal === 'number' ? f.meal : 5) === m; });
+    if(!g.length) continue;
+    h += '<p class="grp">' + (m < 5 ? MEALS[m] : 'Další') + '</p><ul>' + g.map(function(f){
+      var u = f.photo_path ? urlCache[f.photo_path] : null;
+      var img = (u && u.url) ? '<img class="thumb zoom" data-z="' + esc(u.url) + '" alt="" src="' + esc(u.url) + '">' : '';
+      return '<li><div class="main">' + img + '<div><b>' + esc(f.name || (m < 5 ? MEALS[m] : 'Jídlo')) + '</b>' + (f.kcal ? '<span>' + f.kcal + ' kcal</span>' : '') + '</div></div></li>';
+    }).join('') + '</ul>';
+  }
+  if(wk.length){
+    h += '<p class="grp">Cvičení</p><ul>' + wk.map(function(w){
+      var d = w.sets + ' × ' + w.reps + (Number(w.kg) ? ' × ' + Number(w.kg) + ' kg' : '');
+      return '<li><div><b>' + esc(w.name) + '</b><span>' + d + '</span></div></li>';
+    }).join('') + '</ul>';
+  }
+  $('cdetail').innerHTML = h;
+  var paths = items.map(function(f){ return f.photo_path; }).filter(Boolean);
+  ensureUrls(paths).then(function(ok){ if(ok && cd && cd.day === day) renderClient(); });
+}
+$('lb').onclick = function(){ $('lb').classList.add('hide'); $('lbimg').removeAttribute('src'); };
 
 /* ---------- Přenos starých záznamů z telefonu ---------- */
 function localDays(){
@@ -539,7 +693,7 @@ function init(){
   }
   sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   sb.auth.onAuthStateChange(function(ev){
-    if(ev === 'SIGNED_OUT'){ me = null; food = []; work = []; urlCache = {}; show('auth'); }
+    if(ev === 'SIGNED_OUT'){ me = null; food = []; work = []; urlCache = {}; isTrainer = false; clients = []; cd = null; show('auth'); }
   });
   sb.auth.getSession().then(function(r){
     var s = r.data && r.data.session;
