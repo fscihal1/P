@@ -68,6 +68,20 @@ li.day{flex-direction:column;align-items:stretch;gap:6px}
 .day .top{display:flex;justify-content:space-between;align-items:baseline}
 .day .top span{display:inline;font-size:15px}
 .day .bar{margin:0}
+#auth h2{font-size:18px;margin:0 0 4px}
+#auth>p{color:var(--mute);margin:0 0 14px}
+#auth input{display:block;width:100%;margin-bottom:10px}
+#boot p{margin:0 0 12px}
+.banner{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:14px}
+.banner p{margin:0 0 10px}
+.banner .row{margin:0}
+.banner .add{margin:0;flex:2;width:auto}
+.who{color:var(--mute);font-size:14px;margin:0 0 12px;word-break:break-all}
+.loading{color:var(--mute);text-align:center;padding:40px 0}
+.saved{color:var(--mute);font-size:13px;min-height:18px;margin:-4px 0 12px}
+.out{width:100%;flex:none;margin-top:8px}
+.toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;z-index:20;max-width:90%;text-align:center}
+button:disabled{opacity:.6}
 </style>
 </head>
 <body>
@@ -76,6 +90,21 @@ li.day{flex-direction:column;align-items:stretch;gap:6px}
   <h1>Průvodce</h1>
 </header>
 <div class="fade"></div>
+
+<div id="boot" class="loading">Načítám…</div>
+
+<section id="auth" class="hide">
+  <h2>Přihlášení</h2>
+  <p>Přihlas se e-mailem a heslem, které jsi dostal(a) k přístupu.</p>
+  <form id="lf" novalidate>
+    <input id="le" type="email" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" placeholder="E-mail">
+    <input id="lp" type="password" autocomplete="current-password" placeholder="Heslo">
+    <p class="err" id="lerr"></p>
+    <button class="add" id="lbtn" type="submit">Přihlásit se</button>
+  </form>
+</section>
+
+<div id="app" class="hide">
 <div class="tabs">
   <button id="tf" class="on">Jídlo</button>
   <button id="tw">Cvičení</button>
@@ -84,6 +113,13 @@ li.day{flex-direction:column;align-items:stretch;gap:6px}
 </div>
 
 <section id="food">
+  <div id="mig" class="banner hide">
+    <p id="migtxt"></p>
+    <div class="row">
+      <button class="ghost" id="migno">Ne, díky</button>
+      <button class="add" id="migyes">Nahrát</button>
+    </div>
+  </div>
   <div class="sum"><span id="kcal">0</span> <small>kcal dnes</small></div>
   <p class="goal">Cíl: <input id="goal" class="n" type="number" inputmode="numeric" value="2000" style="display:inline-block;width:84px;padding:4px 8px"> kcal</p>
   <div class="bar"><i id="fill"></i></div>
@@ -91,14 +127,32 @@ li.day{flex-direction:column;align-items:stretch;gap:6px}
   <div id="flist"></div>
 </section>
 
-<section id="about" class="hide">
-  <h2>O mně</h2>
-  <input id="an" placeholder="Jméno">
-  <textarea id="at" placeholder="Napiš něco o sobě: cíle, sport, co tě baví"></textarea>
+<section id="work" class="hide">
+  <div class="sum"><span id="wcount">0</span> <small>sérií dnes</small></div>
+  <div class="row" style="margin-top:12px">
+    <input id="wn" placeholder="Cvik (např. dřep)">
+  </div>
+  <div class="row">
+    <input id="ws" class="n" type="number" inputmode="numeric" placeholder="Série">
+    <input id="wr" class="n" type="number" inputmode="numeric" placeholder="Opak.">
+    <input id="wk" class="n" type="number" inputmode="decimal" placeholder="kg">
+  </div>
+  <p class="err" id="werr"></p>
+  <button class="add" id="wadd">Přidat cvik</button>
+  <ul id="wlist"></ul>
 </section>
 
 <section id="hist" class="hide">
   <div id="hlist"></div>
+</section>
+
+<section id="about" class="hide">
+  <h2>O mně</h2>
+  <p class="who" id="who"></p>
+  <input id="an" placeholder="Jméno">
+  <textarea id="at" placeholder="Napiš něco o sobě: cíle, sport, co tě baví"></textarea>
+  <div class="saved" id="saved"></div>
+  <button class="ghost out" id="logout">Odhlásit se</button>
 </section>
 
 <div id="sheet" class="sheet hide">
@@ -125,197 +179,375 @@ li.day{flex-direction:column;align-items:stretch;gap:6px}
     </div>
   </div>
 </div>
+</div>
 
-<section id="work" class="hide">
-  <div class="sum"><span id="wcount">0</span> <small>sérií dnes</small></div>
-  <div class="row" style="margin-top:12px">
-    <input id="wn" placeholder="Cvik (např. dřep)">
-  </div>
-  <div class="row">
-    <input id="ws" class="n" type="number" inputmode="numeric" placeholder="Série">
-    <input id="wr" class="n" type="number" inputmode="numeric" placeholder="Opak.">
-    <input id="wk" class="n" type="number" inputmode="decimal" placeholder="kg">
-  </div>
-  <button class="add" id="wadd">Přidat cvik</button>
-  <ul id="wlist"></ul>
-</section>
+<div id="toast" class="toast hide"></div>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-var $ = function(id){return document.getElementById(id)};
-var _n = new Date();
-var today = _n.getFullYear() + '-' + String(_n.getMonth()+1).padStart(2,'0') + '-' + String(_n.getDate()).padStart(2,'0');
-var data = {food:[], work:[], goal:2000};
+(function(){
+var SUPABASE_URL = 'https://mnmzknohwbanrxvqzrnf.supabase.co';
+var SUPABASE_KEY = 'sb_publishable_TqHCGOvJJCw33HTv4Ibsxg_ZS8DoQ9o';
 
-function load(){
-  try{
-    var raw = localStorage.getItem('fit-' + today);
-    if(raw){var d = JSON.parse(raw); data.food = d.food || []; data.work = d.work || [];}
-    var g = localStorage.getItem('fit-goal');
-    if(g) data.goal = parseInt(g,10) || 2000;
-  }catch(e){}
+var $ = function(id){ return document.getElementById(id); };
+var MEALS = ['Snídaně','Dopolední svačina','Oběd','Odpolední svačina','Večeře'];
+var sb = null, me = null;
+var food = [], work = [];
+var prof = {name:'', about:'', kcal_goal:2000};
+var urlCache = {};
+var meal = 0, pending = null, pendingUrl = '';
+
+function pad(n){ return String(n).padStart(2,'0'); }
+function ymd(d){ return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); }
+function td(){ return ymd(new Date()); }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function newId(){ return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : (Date.now() + '-' + Math.random().toString(16).slice(2)); }
+function netErr(e){ var m = (e && e.message) || ''; return /fetch|network|load failed|failed to/i.test(m); }
+var toastTimer = null;
+function toast(msg){
+  var t = $('toast'); t.textContent = msg; t.classList.remove('hide');
+  clearTimeout(toastTimer); toastTimer = setTimeout(function(){ t.classList.add('hide'); }, 3500);
 }
-function save(){
+function show(which){
+  ['boot','auth','app'].forEach(function(k){ $(k).classList.toggle('hide', k !== which); });
+}
+function bootError(msg){
+  show('boot');
+  $('boot').innerHTML = '<p>' + esc(msg) + '</p><button class="add" id="retry">Zkusit znovu</button><button class="ghost out" id="retryout">Odhlásit se</button>';
+  $('retry').onclick = function(){ start(me); };
+  $('retryout').onclick = function(){ sb.auth.signOut(); };
+}
+
+/* ---------- Přihlášení ---------- */
+$('lf').onsubmit = async function(e){
+  e.preventDefault();
+  var em = $('le').value.trim(), pw = $('lp').value;
+  var err = $('lerr'); err.textContent = '';
+  if(!em || !pw){ err.textContent = 'Vyplň e-mail i heslo.'; return; }
+  var b = $('lbtn'); b.disabled = true; b.textContent = 'Přihlašuji…';
   try{
-    localStorage.setItem('fit-' + today, JSON.stringify({food:data.food, work:data.work}));
-    localStorage.setItem('fit-goal', String(data.goal));
+    var r = await sb.auth.signInWithPassword({email: em, password: pw});
+    if(r.error){
+      var m = r.error.message || '';
+      if(/invalid login/i.test(m)) err.textContent = 'Špatný e-mail nebo heslo.';
+      else if(/not confirmed/i.test(m)) err.textContent = 'Účet ještě není potvrzený.';
+      else if(netErr(r.error)) err.textContent = 'Nelze se spojit se serverem. Zkontroluj připojení.';
+      else err.textContent = 'Přihlášení se nepodařilo. Zkus to znovu.';
+    } else {
+      $('lp').value = '';
+      start(r.data.user);
+    }
+  }catch(ex){
+    err.textContent = netErr(ex) ? 'Nelze se spojit se serverem. Zkontroluj připojení.' : 'Přihlášení se nepodařilo. Zkus to znovu.';
+  }
+  b.disabled = false; b.textContent = 'Přihlásit se';
+};
+$('logout').onclick = async function(){ try{ await sb.auth.signOut(); }catch(e){} };
+
+/* ---------- Načtení dat ---------- */
+async function loadAll(){
+  try{
+    var since = new Date(); since.setDate(since.getDate() - 120);
+    var sd = ymd(since);
+    var r = await Promise.all([
+      sb.from('food_entries').select('*').gte('day', sd).order('created_at', {ascending:true}),
+      sb.from('workout_entries').select('*').gte('day', sd).order('created_at', {ascending:true}),
+      sb.from('profiles').select('*').maybeSingle()
+    ]);
+    for(var i = 0; i < r.length; i++){ if(r[i].error) throw r[i].error; }
+    food = r[0].data || []; work = r[1].data || [];
+    if(r[2].data){
+      prof = {name: r[2].data.name || '', about: r[2].data.about || '', kcal_goal: r[2].data.kcal_goal || 2000};
+    }
     return true;
-  }catch(e){return false;}
+  }catch(e){ console.error(e); return false; }
 }
-function esc(s){return s.replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+async function start(user){
+  me = user;
+  show('boot'); $('boot').textContent = 'Načítám…';
+  var ok = await loadAll();
+  if(!ok){ bootError('Data se nepodařilo načíst. Zkontroluj připojení.'); return; }
+  $('who').textContent = 'Přihlášen(a): ' + (me.email || '');
+  $('an').value = prof.name; $('at').value = prof.about; $('goal').value = prof.kcal_goal;
+  show('app'); tab('f'); render(); checkMigration();
+}
 
-function render(){
-  var total = data.food.reduce(function(a,f){return a+f.k},0);
+/* ---------- Vykreslení ---------- */
+function renderFood(){
+  var t = td();
+  var items = food.filter(function(f){ return f.day === t; });
+  var total = items.reduce(function(a,f){ return a + (f.kcal || 0); }, 0);
   $('kcal').textContent = total;
-  $('goal').value = data.goal;
-  $('fill').style.width = Math.min(100, total/data.goal*100) + '%';
+  $('fill').style.width = Math.min(100, total / (prof.kcal_goal || 2000) * 100) + '%';
   var html = '';
-  for(var m=0;m<=5;m++){
-    var items = [];
-    data.food.forEach(function(f,i){
-      var fm = typeof f.m === 'number' ? f.m : 5;
-      if(fm === m) items.push({f:f,i:i});
-    });
-    if(!items.length) continue;
-    html += '<p class="grp">'+(m<5 ? MEALS[m] : 'Další')+'</p><ul>' + items.map(function(o){
-      var f = o.f;
-      return '<li><div class="main">'+(f.p ? '<img class="thumb" alt="" src="'+f.p+'">' : '')+'<div><b>'+esc(f.n || MEALS[m] || 'Jídlo')+'</b>'+(f.k ? '<span>'+f.k+' kcal</span>' : '')+'</div></div><button data-f="'+o.i+'" aria-label="Smazat">×</button></li>';
+  for(var m = 0; m <= 5; m++){
+    var g = items.filter(function(f){ return (typeof f.meal === 'number' ? f.meal : 5) === m; });
+    if(!g.length) continue;
+    html += '<p class="grp">' + (m < 5 ? MEALS[m] : 'Další') + '</p><ul>' + g.map(function(f){
+      var c = f.photo_path ? urlCache[f.photo_path] : null;
+      var img = (c && c.url) ? '<img class="thumb" alt="" src="' + esc(c.url) + '">' : '';
+      return '<li><div class="main">' + img + '<div><b>' + esc(f.name || (m < 5 ? MEALS[m] : 'Jídlo')) + '</b>' + (f.kcal ? '<span>' + f.kcal + ' kcal</span>' : '') + '</div></div><button data-f="' + esc(f.id) + '" aria-label="Smazat">×</button></li>';
     }).join('') + '</ul>';
   }
   $('flist').innerHTML = html || '<div class="empty">Zatím nic. Přidej první jídlo.</div>';
-
-  var sets = data.work.reduce(function(a,w){return a+w.s},0);
-  $('wcount').textContent = sets;
-  $('wlist').innerHTML = data.work.length ? data.work.map(function(w,i){
-    var detail = w.s+' × '+w.r + (w.k ? ' × '+w.k+' kg' : '');
-    return '<li><div><b>'+esc(w.n)+'</b><span>'+detail+'</span></div><button data-w="'+i+'" aria-label="Smazat">×</button></li>';
+}
+function renderWork(){
+  var t = td();
+  var items = work.filter(function(w){ return w.day === t; });
+  $('wcount').textContent = items.reduce(function(a,w){ return a + (w.sets || 0); }, 0);
+  $('wlist').innerHTML = items.length ? items.map(function(w){
+    var d = w.sets + ' × ' + w.reps + (Number(w.kg) ? ' × ' + Number(w.kg) + ' kg' : '');
+    return '<li><div><b>' + esc(w.name) + '</b><span>' + d + '</span></div><button data-w="' + esc(w.id) + '" aria-label="Smazat">×</button></li>';
   }).join('') : '<div class="empty">Zatím nic. Přidej první cvik.</div>';
 }
+function renderHist(){
+  var days = {};
+  food.forEach(function(f){ var d = days[f.day] = days[f.day] || {date:f.day,kcal:0,meals:0,sets:0}; d.kcal += f.kcal || 0; d.meals++; });
+  work.forEach(function(w){ var d = days[w.day] = days[w.day] || {date:w.day,kcal:0,meals:0,sets:0}; d.sets += w.sets || 0; });
+  var list = Object.keys(days).map(function(k){ return days[k]; }).sort(function(a,b){ return a.date < b.date ? 1 : -1; });
+  var t = td();
+  $('hlist').innerHTML = list.length ? '<ul>' + list.map(function(d){
+    var p = d.date.split('-');
+    var label = d.date === t ? 'Dnes' : (+p[2]) + '. ' + (+p[1]) + '. ' + p[0];
+    var pct = Math.min(100, d.kcal / (prof.kcal_goal || 2000) * 100);
+    return '<li class="day"><div class="top"><b>' + label + '</b><span>' + d.kcal + ' kcal</span></div><div class="bar"><i style="width:' + pct + '%"></i></div><span>' + d.meals + ' jídel, ' + d.sets + ' sérií cvičení</span></li>';
+  }).join('') + '</ul>' : '<div class="empty">Zatím tu nic není. Zapiš první jídlo nebo cvik.</div>';
+}
+async function loadThumbs(){
+  var need = [], now = Date.now(), t = td();
+  food.forEach(function(f){
+    if(f.day === t && f.photo_path){
+      var c = urlCache[f.photo_path];
+      if((!c || c.exp < now) && need.indexOf(f.photo_path) < 0) need.push(f.photo_path);
+    }
+  });
+  if(!need.length) return;
+  try{
+    var r = await sb.storage.from('photos').createSignedUrls(need, 3600);
+    if(r.error || !r.data) return;
+    r.data.forEach(function(o){ if(o.signedUrl) urlCache[o.path] = {url: o.signedUrl, exp: now + 3000 * 1000}; });
+    renderFood();
+  }catch(e){ console.error(e); }
+}
+function render(){ renderFood(); renderWork(); loadThumbs(); }
 
-var MEALS = ['Snídaně','Dopolední svačina','Oběd','Odpolední svačina','Večeře'];
-var meal = 0, pending = '';
+/* ---------- Záložky ---------- */
+function tab(name){
+  var map = {f:'food', w:'work', h:'hist', a:'about'};
+  Object.keys(map).forEach(function(k){
+    $(map[k]).classList.toggle('hide', k !== name);
+    $('t' + k).classList.toggle('on', k === name);
+  });
+  if(name === 'h') renderHist();
+  if(name === 'f' || name === 'w') render();
+}
+$('tf').onclick = function(){ tab('f'); };
+$('tw').onclick = function(){ tab('w'); };
+$('th').onclick = function(){ tab('h'); };
+$('ta').onclick = function(){ tab('a'); };
 
-function shrink(file, cb){
-  var r = new FileReader();
-  r.onload = function(){
-    var img = new Image();
-    img.onload = function(){
-      var s = Math.min(1, 640/Math.max(img.width, img.height));
-      var c = document.createElement('canvas');
-      c.width = Math.round(img.width*s); c.height = Math.round(img.height*s);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      cb(c.toDataURL('image/jpeg', 0.7));
+/* ---------- Jídlo: formulář ---------- */
+function shrink(file){
+  return new Promise(function(res){
+    var r = new FileReader();
+    r.onload = function(){
+      var img = new Image();
+      img.onload = function(){
+        var s = Math.min(1, 900 / Math.max(img.width, img.height));
+        var c = document.createElement('canvas');
+        c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        c.toBlob(function(b){ res(b); }, 'image/jpeg', 0.75);
+      };
+      img.onerror = function(){ res(null); };
+      img.src = r.result;
     };
-    img.onerror = function(){cb('')};
-    img.src = r.result;
-  };
-  r.onerror = function(){cb('')};
-  r.readAsDataURL(file);
+    r.onerror = function(){ res(null); };
+    r.readAsDataURL(file);
+  });
 }
 function pickMeal(m){
   meal = m;
   var b = $('chips').children;
-  for(var i=0;i<b.length;i++) b[i].classList.toggle('on', i===m);
+  for(var i = 0; i < b.length; i++) b[i].classList.toggle('on', i === m);
 }
 function openSheet(){
-  $('fn').value=''; $('fk').value=''; $('fp').value=''; pending='';
-  $('pimg').classList.add('hide'); $('ptxt').classList.remove('hide'); $('ferr').textContent='';
+  $('fn').value = ''; $('fk').value = ''; $('fp').value = ''; pending = null;
+  if(pendingUrl){ URL.revokeObjectURL(pendingUrl); pendingUrl = ''; }
+  $('pimg').classList.add('hide'); $('ptxt').classList.remove('hide'); $('ferr').textContent = '';
   var h = new Date().getHours();
-  pickMeal(h<10 ? 0 : h<12 ? 1 : h<15 ? 2 : h<18 ? 3 : 4);
+  pickMeal(h < 10 ? 0 : h < 12 ? 1 : h < 15 ? 2 : h < 18 ? 3 : 4);
   $('sheet').classList.remove('hide');
 }
-function closeSheet(){$('sheet').classList.add('hide');}
-
+function closeSheet(){ $('sheet').classList.add('hide'); }
 $('fadd').onclick = openSheet;
 $('fcancel').onclick = closeSheet;
-$('chips').onclick = function(e){
-  var m = e.target.getAttribute('data-m');
-  if(m !== null) pickMeal(+m);
-};
-$('fp').onchange = function(){
+$('chips').onclick = function(e){ var m = e.target.getAttribute('data-m'); if(m !== null) pickMeal(+m); };
+$('fp').onchange = async function(){
   var f = this.files && this.files[0];
   if(!f) return;
-  shrink(f, function(url){
-    pending = url;
-    if(url){
-      $('pimg').src = url; $('pimg').classList.remove('hide'); $('ptxt').classList.add('hide'); $('ferr').textContent='';
-    } else {
-      $('ferr').textContent = 'Fotku se nepodařilo načíst.';
-    }
-  });
+  var b = await shrink(f);
+  if(!b){ $('ferr').textContent = 'Fotku se nepodařilo načíst.'; return; }
+  pending = b;
+  if(pendingUrl) URL.revokeObjectURL(pendingUrl);
+  pendingUrl = URL.createObjectURL(b);
+  $('pimg').src = pendingUrl; $('pimg').classList.remove('hide'); $('ptxt').classList.add('hide'); $('ferr').textContent = '';
 };
-$('fsave').onclick = function(){
-  var n = $('fn').value.trim(), k = parseInt($('fk').value,10) || 0;
-  if(!n && !pending){ $('ferr').textContent = 'Přidej fotku nebo popisek.'; return; }
-  data.food.push({n:n, k:k, m:meal, p:pending});
-  if(!save()){
-    data.food.pop();
-    $('ferr').textContent = 'Nedostatek místa v úložišti. Zkus jídlo bez fotky.';
-    return;
-  }
-  closeSheet(); render();
-};
-$('wadd').onclick = function(){
-  var n = $('wn').value.trim(), s = parseInt($('ws').value,10), r = parseInt($('wr').value,10), k = parseFloat($('wk').value) || 0;
-  if(!n || isNaN(s) || isNaN(r)) return;
-  data.work.push({n:n,s:s,r:r,k:k}); $('wn').value='';$('ws').value='';$('wr').value='';$('wk').value='';
-  save(); render();
-};
-$('goal').onchange = function(){data.goal = parseInt($('goal').value,10) || 2000; save(); render();};
-document.addEventListener('click', function(e){
-  var f = e.target.getAttribute && e.target.getAttribute('data-f');
-  var w = e.target.getAttribute && e.target.getAttribute('data-w');
-  if(f !== null && f !== undefined){data.food.splice(+f,1); save(); render();}
-  if(w !== null && w !== undefined){data.work.splice(+w,1); save(); render();}
-});
-function renderHist(){
-  var days = [];
+$('fsave').onclick = async function(){
+  var n = $('fn').value.trim(), k = parseInt($('fk').value, 10) || 0;
+  var err = $('ferr'); err.textContent = '';
+  if(!n && !pending){ err.textContent = 'Přidej fotku nebo popisek.'; return; }
+  var btn = $('fsave'); btn.disabled = true; btn.textContent = 'Ukládám…';
+  var path = null;
   try{
-    for(var i=0;i<localStorage.length;i++){
-      var key = localStorage.key(i);
-      if(/^fit-\d{4}-\d{2}-\d{2}$/.test(key)){
-        var d = JSON.parse(localStorage.getItem(key));
-        var f = d.food || [], w = d.work || [];
-        if(!f.length && !w.length) continue;
-        days.push({
-          date: key.slice(4),
-          kcal: f.reduce(function(a,x){return a+(x.k||0)},0),
-          meals: f.length,
-          sets: w.reduce(function(a,x){return a+(x.s||0)},0)
-        });
+    if(pending){
+      path = me.id + '/' + newId() + '.jpg';
+      var u = await sb.storage.from('photos').upload(path, pending, {contentType: 'image/jpeg'});
+      if(u.error) throw u.error;
+    }
+    var r = await sb.from('food_entries').insert({user_id: me.id, day: td(), meal: meal, name: n, kcal: k, photo_path: path}).select().single();
+    if(r.error){ if(path) await sb.storage.from('photos').remove([path]); throw r.error; }
+    food.push(r.data); closeSheet(); render();
+  }catch(e){
+    console.error(e);
+    err.textContent = netErr(e) ? 'Chybí připojení. Zkus to znovu.' : 'Uložení se nepodařilo. Zkus to znovu.';
+  }
+  btn.disabled = false; btn.textContent = 'Uložit jídlo';
+};
+
+/* ---------- Cvičení ---------- */
+$('wadd').onclick = async function(){
+  var n = $('wn').value.trim(), s = parseInt($('ws').value, 10), r = parseInt($('wr').value, 10), k = parseFloat($('wk').value) || 0;
+  var err = $('werr'); err.textContent = '';
+  if(!n || isNaN(s) || isNaN(r)){ err.textContent = 'Vyplň cvik, počet sérií a opakování.'; return; }
+  var btn = $('wadd'); btn.disabled = true;
+  try{
+    var res = await sb.from('workout_entries').insert({user_id: me.id, day: td(), name: n, sets: s, reps: r, kg: k}).select().single();
+    if(res.error) throw res.error;
+    work.push(res.data);
+    $('wn').value = ''; $('ws').value = ''; $('wr').value = ''; $('wk').value = '';
+    renderWork();
+  }catch(e){
+    console.error(e);
+    err.textContent = netErr(e) ? 'Chybí připojení. Zkus to znovu.' : 'Uložení se nepodařilo. Zkus to znovu.';
+  }
+  btn.disabled = false;
+};
+
+/* ---------- Mazání ---------- */
+document.addEventListener('click', async function(e){
+  var t = e.target; if(!t.getAttribute) return;
+  var fid = t.getAttribute('data-f'), wid = t.getAttribute('data-w');
+  try{
+    if(fid){
+      var item = food.filter(function(x){ return x.id === fid; })[0];
+      var r = await sb.from('food_entries').delete().eq('id', fid);
+      if(r.error) throw r.error;
+      if(item && item.photo_path) sb.storage.from('photos').remove([item.photo_path]);
+      food = food.filter(function(x){ return x.id !== fid; }); renderFood();
+    }
+    if(wid){
+      var r2 = await sb.from('workout_entries').delete().eq('id', wid);
+      if(r2.error) throw r2.error;
+      work = work.filter(function(x){ return x.id !== wid; }); renderWork();
+    }
+  }catch(ex){ console.error(ex); toast('Smazání se nepodařilo.'); }
+});
+
+/* ---------- Profil ---------- */
+var saveTimer = null;
+function saveProfile(){
+  clearTimeout(saveTimer); $('saved').textContent = 'Ukládám…';
+  saveTimer = setTimeout(async function(){
+    try{
+      var r = await sb.from('profiles').upsert({user_id: me.id, name: prof.name, about: prof.about, kcal_goal: prof.kcal_goal});
+      if(r.error) throw r.error;
+      $('saved').textContent = 'Uloženo';
+    }catch(e){ console.error(e); $('saved').textContent = 'Uložení se nepodařilo.'; toast('Uložení se nepodařilo.'); }
+  }, 600);
+}
+$('an').oninput = function(){ prof.name = this.value; saveProfile(); };
+$('at').oninput = function(){ prof.about = this.value; saveProfile(); };
+$('goal').onchange = function(){ prof.kcal_goal = parseInt(this.value, 10) || 2000; saveProfile(); renderFood(); };
+
+/* ---------- Přenos starých záznamů z telefonu ---------- */
+function localDays(){
+  var out = [];
+  try{
+    for(var i = 0; i < localStorage.length; i++){
+      var k = localStorage.key(i);
+      if(/^fit-\d{4}-\d{2}-\d{2}$/.test(k)){
+        var d = JSON.parse(localStorage.getItem(k));
+        if((d.food && d.food.length) || (d.work && d.work.length)) out.push({day: k.slice(4), food: d.food || [], work: d.work || []});
       }
     }
   }catch(e){}
-  days.sort(function(a,b){return a.date < b.date ? 1 : -1});
-  $('hlist').innerHTML = days.length ? '<ul>' + days.map(function(d){
-    var p = d.date.split('-');
-    var label = d.date === today ? 'Dnes' : (+p[2]) + '. ' + (+p[1]) + '. ' + p[0];
-    var pct = Math.min(100, d.kcal/data.goal*100);
-    return '<li class="day"><div class="top"><b>'+label+'</b><span>'+d.kcal+' kcal</span></div><div class="bar"><i style="width:'+pct+'%"></i></div><span>'+d.meals+' jídel, '+d.sets+' sérií cvičení</span></li>';
-  }).join('') + '</ul>' : '<div class="empty">Zatím tu nic není. Zapi první jídlo nebo cvik.</div>';
+  return out;
 }
-function tab(name){
-  $('food').classList.toggle('hide', name !== 'f');
-  $('work').classList.toggle('hide', name !== 'w');
-  $('hist').classList.toggle('hide', name !== 'h');
-  $('about').classList.toggle('hide', name !== 'a');
-  $('tf').classList.toggle('on', name === 'f');
-  $('tw').classList.toggle('on', name === 'w');
-  $('th').classList.toggle('on', name === 'h');
-  $('ta').classList.toggle('on', name === 'a');
-  if(name === 'h') renderHist();
+function checkMigration(){
+  try{ if(localStorage.getItem('fit-migrated-' + me.id)) return; }catch(e){ return; }
+  var ld = localDays();
+  if(!ld.length) return;
+  $('migtxt').textContent = 'Na tomto telefonu jsou starší záznamy (' + ld.length + ' dní). Nahrát je do tvého účtu?';
+  $('mig').classList.remove('hide');
 }
-$('tf').onclick = function(){tab('f')};
-$('tw').onclick = function(){tab('w')};
-$('th').onclick = function(){tab('h')};
-$('ta').onclick = function(){tab('a')};
-try{
-  $('an').value = localStorage.getItem('fit-me-name') || '';
-  $('at').value = localStorage.getItem('fit-me-text') || '';
-}catch(e){}
-$('an').oninput = function(){ try{localStorage.setItem('fit-me-name', this.value);}catch(e){} };
-$('at').oninput = function(){ try{localStorage.setItem('fit-me-text', this.value);}catch(e){} };
+$('migno').onclick = function(){
+  try{ localStorage.setItem('fit-migrated-' + me.id, '1'); }catch(e){}
+  $('mig').classList.add('hide');
+};
+$('migyes').onclick = async function(){
+  var b = $('migyes'); b.disabled = true;
+  $('migtxt').textContent = 'Nahrávám…';
+  try{
+    var ld = localDays(), fr = [], wr = [];
+    for(var i = 0; i < ld.length; i++){
+      var d = ld[i];
+      for(var j = 0; j < d.food.length; j++){
+        var f = d.food[j], path = null;
+        if(f.p && String(f.p).indexOf('data:') === 0){
+          var blob = await (await fetch(f.p)).blob();
+          path = me.id + '/' + newId() + '.jpg';
+          var u = await sb.storage.from('photos').upload(path, blob, {contentType: 'image/jpeg'});
+          if(u.error) throw u.error;
+        }
+        fr.push({user_id: me.id, day: d.day, meal: typeof f.m === 'number' ? f.m : 5, name: f.n || '', kcal: parseInt(f.k, 10) || 0, photo_path: path});
+      }
+      d.work.forEach(function(w){ wr.push({user_id: me.id, day: d.day, name: w.n || '', sets: parseInt(w.s, 10) || 0, reps: parseInt(w.r, 10) || 0, kg: parseFloat(w.k) || 0}); });
+    }
+    if(fr.length){ var r1 = await sb.from('food_entries').insert(fr); if(r1.error) throw r1.error; }
+    if(wr.length){ var r2 = await sb.from('workout_entries').insert(wr); if(r2.error) throw r2.error; }
+    var ln = localStorage.getItem('fit-me-name') || '', lt = localStorage.getItem('fit-me-text') || '', lg = parseInt(localStorage.getItem('fit-goal'), 10);
+    var np = {name: prof.name || ln, about: prof.about || lt, kcal_goal: (prof.kcal_goal && prof.kcal_goal !== 2000) ? prof.kcal_goal : (lg || 2000)};
+    var r3 = await sb.from('profiles').upsert({user_id: me.id, name: np.name, about: np.about, kcal_goal: np.kcal_goal});
+    if(r3.error) throw r3.error;
+    localStorage.setItem('fit-migrated-' + me.id, '1');
+    prof = np; $('an').value = prof.name; $('at').value = prof.about; $('goal').value = prof.kcal_goal;
+    await loadAll(); render();
+    $('mig').classList.add('hide'); toast('Záznamy nahrány');
+  }catch(e){
+    console.error(e);
+    $('migtxt').textContent = 'Nahrání se nepodařilo. Zkus to znovu.';
+  }
+  b.disabled = false;
+};
 
-load(); render();
+/* ---------- Start ---------- */
+function init(){
+  if(!window.supabase || !window.supabase.createClient){
+    $('boot').textContent = 'Aplikaci se nepodařilo načíst. Zkontroluj připojení a obnov stránku.';
+    return;
+  }
+  sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  sb.auth.onAuthStateChange(function(ev){
+    if(ev === 'SIGNED_OUT'){ me = null; food = []; work = []; urlCache = {}; show('auth'); }
+  });
+  sb.auth.getSession().then(function(r){
+    var s = r.data && r.data.session;
+    if(s) start(s.user); else show('auth');
+  }).catch(function(){ show('auth'); });
+}
+init();
+})();
 </script>
 </body>
 </html>
