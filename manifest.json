@@ -1,20 +1,12 @@
 {
- "name": "Průvodce",
- "short_name": "Průvodce",
- "start_url": "/",
- "display": "standalone",
- "background_color": "#f1f4f5",
- "theme_color": "#15803d",
- "icons": [
-  {
-   "src": "/icon-192.png",
-   "sizes": "192x192",
-   "type": "image/png"
-  },
-  {
-   "src": "/icon-512.png",
-   "sizes": "512x512",
-   "type": "image/png"
-  }
- ]
+  "name": "Zkouška",
+  "short_name": "Zkouška",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f0f4f4",
+  "theme_color": "#15803d",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
 }
